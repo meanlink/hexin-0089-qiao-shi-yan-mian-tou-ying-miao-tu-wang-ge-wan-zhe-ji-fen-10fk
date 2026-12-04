@@ -17,6 +17,12 @@ def begin(conn,body: CopyIn,actor):
         cursor.executemany("INSERT INTO field_cells(copy_id,cell_no,angle_deg,gap_mm,edge_offset_mm,continuity) "
                            "VALUES (%s,%s,%s,%s,%s,%s)",
                            [(row["id"],c.cell_no,c.angle_deg,c.gap_mm,c.edge_offset_mm,c.continuity) for c in body.cells])
-    job=enqueue(conn,"classify_grid_creases",{"copy_id":row["id"]})
-    conn.execute("UPDATE field_copies SET job_id=%s WHERE id=%s",(job["id"],row["id"]))
-    return {"copy_id":row["id"],"job_id":job["id"]}
+    job=enqueue(conn,"classify_grid_creases",{"copy_id":row["id"],"generation":1})
+    conn.execute("UPDATE field_copies SET job_id=%s, generation=1 WHERE id=%s",(job["id"],row["id"]))
+    judgment=conn.execute(
+        "INSERT INTO copy_judgments(copy_id,generation,recheck_id,job_id,kind,status) "
+        "VALUES (%s,1,NULL,%s,'initial','pending') RETURNING id",
+        (row["id"],job["id"]),
+    ).fetchone()
+    conn.execute("UPDATE field_copies SET current_judgment_id=%s WHERE id=%s",(judgment["id"],row["id"]))
+    return {"copy_id":row["id"],"job_id":job["id"],"generation":1,"judgment_id":judgment["id"]}
